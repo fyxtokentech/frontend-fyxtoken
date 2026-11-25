@@ -2,6 +2,19 @@ import { MAKE_GET, AUTO_PARAMS } from "@jeff-aporta/camaleon";
 
 import { httpdebug } from "./index.js";
 
+export async function HTTPGET_AUTOMATION_CONFIG({ user_id, id_coin, ...rest }) {
+  ({ user_id, id_coin } = AUTO_PARAMS({ user_id, id_coin }));
+  return await MAKE_GET({
+    ...rest,
+    ...httpdebug,
+    useCache: false,
+    service: "robot_backend",
+    isTable: false,
+    buildEndpoint: ({ genpath }) =>
+      genpath(["automation", "config"], { user_id, id_coin }),
+  });
+}
+
 // http://localhost:8001/exchange/user/{user_id}/api/{idApi}?startDate={startDate}&endDate={endDate}
 export async function HTTPGET_EXCHANGE_USER_BALANCE({ user_id, startDate, endDate, idApi = 1, ...rest }) {
   ({ user_id } = AUTO_PARAMS({ user_id }));

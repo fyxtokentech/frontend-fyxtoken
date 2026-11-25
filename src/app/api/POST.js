@@ -69,3 +69,14 @@ export async function HTTPPOST_COIN_ASSIGNMENT({ user_id, exchange_id, coin_id, 
     },
   });
 }
+
+export async function HTTPPOST_AUTOMATION_CONFIG({ payload, ...rest }) {
+  return await MAKE_POST({
+    ...rest,
+    ...httpdebug,
+    service: "robot_backend",
+    buildEndpoint: ({ genpath }) =>
+      genpath(["automation", "config"]),
+    payload,
+  });
+}
