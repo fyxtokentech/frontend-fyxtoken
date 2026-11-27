@@ -10,6 +10,17 @@ export const driverActionButtons = DriverComponent({
   idDriver: "bot-action-buttons",
   autoOpEnabled: {
     isBoolean: true,
+    value: false,
+    mapCase: {
+      autoOpColor: {
+        true: () => "success",
+        false: () => "primary",
+      },
+      autoOpLabel: {
+        true: () => "Auto-op activado",
+        false: () => "Auto-op desactivado",
+      },
+    },
   },
   disableToggler() {
     return !!(

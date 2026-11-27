@@ -48,6 +48,25 @@ export async function HTTPPUT_USEROPERATION_DEFAULT_USDT_BUY({
   });
 }
 
+export async function HTTPPUT_USEROPERATION_AUTO_OPERATE({
+  user_id,
+  coin_id,
+  enabled,
+  ...rest
+}) {
+  ({ user_id, coin_id } = AUTO_PARAMS({ user_id, coin_id }));
+  return await MAKE_PUT({
+    ...rest,
+    ...httpdebug,
+    service: "robot_backend",
+    buildEndpoint: ({ genpath }) =>
+      genpath(
+        ["operations", "update", "auto_operate", "user", user_id, "coin", coin_id],
+        { enabled }
+      ),
+  });
+}
+
 // http://localhost:8000/operations/update/limit/user/{user_id}/coin/{coinid}
 export async function HTTPPUT_USEROPERATION_LIMIT({
   user_id,

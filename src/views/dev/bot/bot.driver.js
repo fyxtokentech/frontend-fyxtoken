@@ -16,6 +16,7 @@ import CircularProgress from "@mui/material/CircularProgress";
 
 import { driverPanelOfProjections } from "./components/ActionMain/components/PanelOfProjections.driver.js";
 import { driverPanelBalance } from "./components/ActionMain/components/PanelBalance.driver.js";
+import { driverActionButtons } from "./components/ActionMain/components/ActionButtons.driver.js";
 
 import ActionMain from "./components/ActionMain/ActionMain.jsx";
 import Settings from "./components/Settings/Settings.jsx";
@@ -282,12 +283,13 @@ export const driverPanelRobot = DriverComponent({
         const opsCoins = parsedResponse
           .map((coin) => {
             if (Array.isArray(coin)) {
-              const [id, name, symbol, status] = coin;
+              const [id, name, symbol, status, auto_operate] = coin;
               return {
                 id: id != null ? String(id) : undefined,
                 name,
                 symbol,
                 status,
+                auto_operate,
               };
             }
 
@@ -297,6 +299,7 @@ export const driverPanelRobot = DriverComponent({
               name: coin?.name ?? coin?.coin_name,
               symbol: coin?.symbol ?? coin?.coin_symbol,
               status: coin?.status ?? coin?.coin_status,
+              auto_operate: coin?.auto_operate,
             };
           })
           .filter((coin) => coin?.id != null)
@@ -306,6 +309,12 @@ export const driverPanelRobot = DriverComponent({
 
         // Poblar coinsOperating solo con las activas
         this.setOnlyActiveCoinsOperating(opsCoins);
+        const currentId = this.getIdCoin();
+        const currentOperation = opsCoins.find((coin) => String(coin.id) === String(currentId));
+        driverActionButtons.setAutoOpEnabled(
+          currentOperation?.auto_operate === true ||
+          ["S", "Y", "1", "true", "t", "on"].includes(String(currentOperation?.auto_operate).toLowerCase())
+        );
       },
       failure: () => {
         // en caso de fallo dejamos la lista como está
