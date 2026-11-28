@@ -34,13 +34,18 @@ import { driverPanelOfProjections } from "./PanelOfProjections.driver.js";
 import { driverActionButtons } from "./ActionButtons.driver.js";
 
 export default class ActionButtons extends Component {
+  state = { autoOpEnabled: false };
+
   componentDidMount() {
+    this.syncAutoOpLink = () => this.syncAutoOpState();
     driverActionButtons.addLinkAutoOpEnabled(this);
     driverCoinsOperating.addLinkActionInProcess(this);
     driverPanelOfProjections.addLinkLoading(this);
     driverPanelRobot.addLinkCoinsToDelete(this);
     driverPanelRobot.addLinkCoinsOperating(this);
-    driverPanelRobot.addLinkCurrency(this);
+    driverPanelRobot.addLinkCurrency(this.syncAutoOpLink);
+    driverPanelRobot.addLinkIdCoin(this.syncAutoOpLink);
+    driverPanelRobot.addLinkUserOperations(this.syncAutoOpLink);
     this.syncAutoOpState();
   }
 
@@ -50,31 +55,34 @@ export default class ActionButtons extends Component {
     driverPanelOfProjections.removeLinkLoading(this);
     driverPanelRobot.removeLinkCoinsToDelete(this);
     driverPanelRobot.removeLinkCoinsOperating(this);
-    driverPanelRobot.removeLinkCurrency(this);
-  }
-
-  setCurrency() {
-    this.syncAutoOpState();
+    driverPanelRobot.removeLinkCurrency(this.syncAutoOpLink);
+    driverPanelRobot.removeLinkIdCoin(this.syncAutoOpLink);
+    driverPanelRobot.removeLinkUserOperations(this.syncAutoOpLink);
   }
 
   syncAutoOpState() {
-    const currentOperation = driverPanelRobot
-      .getCoinsOperating()
-      .find((coin) => String(coin.id) === String(driverPanelRobot.getIdCoin()));
+    const operations = driverPanelRobot.getUserOperations() || [];
+    const currentOperation = operations.find(
+      (coin) => String(coin.id) === String(driverPanelRobot.getIdCoin())
+    ) || operations.find(
+      (coin) => String(coin.symbol).toUpperCase() === String(driverPanelRobot.getCurrency()).toUpperCase()
+    );
     const value = currentOperation?.auto_operate;
-    const enabled = value === true || ["S", "Y", "1", "true", "t", "on"].includes(String(value).toLowerCase());
+    const normalizedValue = String(value ?? "").trim().toUpperCase();
+    const enabled = normalizedValue === "S";
+    this.setState({ autoOpEnabled: enabled });
     driverActionButtons.setAutoOpEnabled(enabled);
-    this.forceUpdate();
   }
 
   render() {
+    const component = this;
     const { user_id } = window.currentUser;
     const actualCurrency = driverPanelRobot.getCurrency();
     const isPendingDelete =
       driverPanelRobot.isPendingInCoinsToDelete(actualCurrency);
 
     const loadingGeneral = driverActionButtons.loadingGeneral();
-    const autoOpEnabled = driverActionButtons.getAutoOpEnabled() ?? false;
+    const autoOpEnabled = this.state.autoOpEnabled;
 
     return (
       <div className="inline-flex align-end col-direction gap-10px">
@@ -289,10 +297,10 @@ export default class ActionButtons extends Component {
               disabled={loadingGeneral || driverActionButtons.disableGeneral()}
               loading={loadingGeneral}
               variant="contained"
-              color={driverActionButtons.mapCaseAutoOpEnabled("autoOpColor")}
+              color={autoOpEnabled ? "success" : "primary"}
               size="small"
               aria-pressed={autoOpEnabled}
-              title={driverActionButtons.mapCaseAutoOpEnabled("autoOpLabel")}
+              title={`Auto-op ${autoOpEnabled ? "activado" : "desactivado"}`}
               onClick={async () => {
                 const coin = driverPanelRobot.findCurrencyInCoinsToOperate();
                 if (!coin?.id) {
@@ -300,6 +308,7 @@ export default class ActionButtons extends Component {
                   return;
                 }
                 const nextEnabled = !autoOpEnabled;
+                component.setState({ autoOpEnabled: nextEnabled });
                 driverActionButtons.setAutoOpEnabled(nextEnabled);
                 try {
                   await HTTPPUT_USEROPERATION_AUTO_OPERATE({
@@ -308,10 +317,18 @@ export default class ActionButtons extends Component {
                     enabled: nextEnabled,
                     successful(response) {
                       const savedEnabled = response?.auto_operate;
-                      const enabled = savedEnabled === true || ["S", "Y", "1", "true", "t", "on"].includes(String(savedEnabled).toLowerCase());
+                      const normalizedValue = String(savedEnabled ?? (nextEnabled ? "S" : "N")).trim().toUpperCase();
+                      const enabled = normalizedValue === "S";
+                      component.setState({ autoOpEnabled: enabled });
                       driverActionButtons.setAutoOpEnabled(enabled);
                       // Actualiza también la copia en memoria usada al cambiar de moneda.
                       const operations = driverPanelRobot.getCoinsOperating();
+                      const updatedOperations = driverPanelRobot.getUserOperations().map((operation) =>
+                          String(operation.id) === String(coin.id)
+                            ? { ...operation, auto_operate: enabled ? "S" : "N" }
+                            : operation
+                      );
+                      driverPanelRobot.setUserOperations(updatedOperations);
                       driverPanelRobot.setOnlyActiveCoinsOperating(
                         operations.map((operation) =>
                           String(operation.id) === String(coin.id)
@@ -322,17 +339,19 @@ export default class ActionButtons extends Component {
                       showSuccess(`Auto-op ${enabled ? "activado" : "desactivado"} (${coin.symbol})`);
                     },
                     failure() {
+                      component.setState({ autoOpEnabled });
                       driverActionButtons.setAutoOpEnabled(autoOpEnabled);
                       showError(`No se pudo actualizar Auto-op (${coin.symbol})`);
                     },
                   });
                 } catch (error) {
+                  component.setState({ autoOpEnabled });
                   driverActionButtons.setAutoOpEnabled(autoOpEnabled);
                   showError(`No se pudo actualizar Auto-op (${coin.symbol})`);
                 }
               }}
             >
-              <small>{driverActionButtons.mapCaseAutoOpEnabled("autoOpLabel")}</small>
+              <small>Auto-op {autoOpEnabled ? "activado" : "desactivado"}</small>
             </Button>
           </span>
         </TooltipGhost>

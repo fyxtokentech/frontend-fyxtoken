@@ -16,7 +16,6 @@ import CircularProgress from "@mui/material/CircularProgress";
 
 import { driverPanelOfProjections } from "./components/ActionMain/components/PanelOfProjections.driver.js";
 import { driverPanelBalance } from "./components/ActionMain/components/PanelBalance.driver.js";
-import { driverActionButtons } from "./components/ActionMain/components/ActionButtons.driver.js";
 
 import ActionMain from "./components/ActionMain/ActionMain.jsx";
 import Settings from "./components/Settings/Settings.jsx";
@@ -144,6 +143,10 @@ export const driverPanelRobot = DriverComponent({
       setValue(filter((c) => c.id != id));
     },
   },
+  userOperations: {
+    isArray: true,
+    value: [],
+  },
   coinsToDelete: {
     isArray: true,
     filterExcludeIdOn(id, { setValue, filter }) {
@@ -255,13 +258,18 @@ export const driverPanelRobot = DriverComponent({
         this.setCoinsToOperate(coinsByUser);
         const coinsToOperate = this.getCoinsToOperate();
         const currency = this.getCurrency();
-        // If current currency is missing from the refreshed list, pick the first available
-        const hasCurrent = currency && this.findKeyInCoinsToOperate([currency]);
-        if ((!currency || !hasCurrent) && !this.isEmptyCoinsToOperate()) {
-          const first = coinsToOperate[0];
-          const key = this.getCoinKey(first);
-          this.setCurrency(key);
-          this.setIdCoin(first.id);
+        // Keep id_coin aligned with the selected symbol after a page reload.
+        const selectedCoin = currency
+          ? this.findKeyInCoinsToOperate([currency])
+          : null;
+        if (selectedCoin) {
+          if (String(this.getIdCoin()) !== String(selectedCoin.id)) {
+            this.setIdCoin(selectedCoin.id);
+          }
+        } else if (!this.isEmptyCoinsToOperate()) {
+          const firstCoin = coinsToOperate[0];
+          this.setCurrency(this.getCoinKey(firstCoin));
+          this.setIdCoin(firstCoin.id);
         }
       },
     });
@@ -280,16 +288,36 @@ export const driverPanelRobot = DriverComponent({
 
         console.debug("HTTPGET_COINS_OPERATIONS_BY_USER: parsedResponse", parsedResponse);
 
-        const opsCoins = parsedResponse
+        // Some deployments return the raw SQL table while others pass it
+        // through HTTP_REQUEST.unpackTable. Normalize both shapes here.
+        const responseRows = parsedResponse.length && Array.isArray(parsedResponse[0])
+          ? parsedResponse.slice(1).map((values) =>
+              Object.fromEntries(parsedResponse[0].map((key, index) => [key, values[index]]))
+            )
+          : parsedResponse;
+
+        // GET2Table returns a header row followed by values. Resolve the
+        // auto_operate column by its header instead of assuming its position.
+        const tableHeader = parsedResponse.find((row) => Array.isArray(row) && row.some(
+          (cell) => String(cell).toLowerCase() === "auto_operate"
+        ));
+        const autoOperateIndex = tableHeader?.findIndex(
+          (cell) => String(cell).toLowerCase() === "auto_operate"
+        );
+        const headers = tableHeader?.map((cell) => String(cell).toLowerCase());
+        const opsCoins = responseRows
+          .filter((coin) => coin !== tableHeader)
           .map((coin) => {
             if (Array.isArray(coin)) {
-              const [id, name, symbol, status, auto_operate] = coin;
+              const row = Object.fromEntries((headers || []).map((key, index) => [key, coin[index]]));
+              const [id, name, symbol, status] = coin;
               return {
-                id: id != null ? String(id) : undefined,
-                name,
-                symbol,
-                status,
-                auto_operate,
+                ...row,
+                id: (row.id ?? id) != null ? String(row.id ?? id) : undefined,
+                name: row.name ?? name,
+                symbol: row.symbol ?? symbol,
+                status: row.status ?? status,
+                auto_operate: autoOperateIndex != null ? coin[autoOperateIndex] : row.auto_operate,
               };
             }
 
@@ -308,13 +336,8 @@ export const driverPanelRobot = DriverComponent({
         console.debug("HTTPGET_COINS_OPERATIONS_BY_USER: opsCoins count", opsCoins.length, "preview", opsCoins.slice(0,10));
 
         // Poblar coinsOperating solo con las activas
+        this.setUserOperations(opsCoins);
         this.setOnlyActiveCoinsOperating(opsCoins);
-        const currentId = this.getIdCoin();
-        const currentOperation = opsCoins.find((coin) => String(coin.id) === String(currentId));
-        driverActionButtons.setAutoOpEnabled(
-          currentOperation?.auto_operate === true ||
-          ["S", "Y", "1", "true", "t", "on"].includes(String(currentOperation?.auto_operate).toLowerCase())
-        );
       },
       failure: () => {
         // en caso de fallo dejamos la lista como está
