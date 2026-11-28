@@ -33,6 +33,12 @@ import { driverCoinsOperating } from "./CoinsOperating.driver.js";
 import { driverPanelOfProjections } from "./PanelOfProjections.driver.js";
 import { driverActionButtons } from "./ActionButtons.driver.js";
 
+const isAutoOpEnabled = (value) => {
+  if (value === true) return true;
+  if (value === false || value == null) return false;
+  return String(value).trim().toUpperCase() === "S";
+};
+
 export default class ActionButtons extends Component {
   state = { autoOpEnabled: false };
 
@@ -68,8 +74,7 @@ export default class ActionButtons extends Component {
       (coin) => String(coin.symbol).toUpperCase() === String(driverPanelRobot.getCurrency()).toUpperCase()
     );
     const value = currentOperation?.auto_operate;
-    const normalizedValue = String(value ?? "").trim().toUpperCase();
-    const enabled = normalizedValue === "S";
+    const enabled = isAutoOpEnabled(value);
     this.setState({ autoOpEnabled: enabled });
     driverActionButtons.setAutoOpEnabled(enabled);
   }
@@ -317,8 +322,7 @@ export default class ActionButtons extends Component {
                     enabled: nextEnabled,
                     successful(response) {
                       const savedEnabled = response?.auto_operate;
-                      const normalizedValue = String(savedEnabled ?? (nextEnabled ? "S" : "N")).trim().toUpperCase();
-                      const enabled = normalizedValue === "S";
+                      const enabled = isAutoOpEnabled(savedEnabled ?? nextEnabled);
                       component.setState({ autoOpEnabled: enabled });
                       driverActionButtons.setAutoOpEnabled(enabled);
                       // Actualiza también la copia en memoria usada al cambiar de moneda.
