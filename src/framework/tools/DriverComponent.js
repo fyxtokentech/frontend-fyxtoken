@@ -771,13 +771,14 @@ export function DriverComponent(modelProps) {
             if (wasChange()) {
               BURN_STORAGE.bind(this)(newValue);
               burnParam && this[KEY.BURN_PARAM](newValue);
-              notify && notifyLinks({ oldValue: getValue, newValue });
               _willSet_ &&
                 _willSet_(newValue, {
                   ...CONTEXT_GENERAL(),
                   oldValue: getValue,
                 });
               value = newValue;
+              // Avisar después de guardar: los enlaces leen el valor con get().
+              notify && notifyLinks({ oldValue: getValue, newValue });
             }
           };
         }

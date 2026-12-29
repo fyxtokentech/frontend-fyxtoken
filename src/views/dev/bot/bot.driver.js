@@ -274,7 +274,12 @@ export const driverPanelRobot = DriverComponent({
       },
     });
 
-    // Cargar monedas que están en operación (desde user_operations)
+    await this.loadUserOperations();
+    this.setLoadingCoinsToOperate(false);
+  },
+
+  // Cargar monedas que están en operación (desde user_operations)
+  async loadUserOperations() {
     await HTTPGET_COINS_OPERATIONS_BY_USER({
       useCache: false,
       successful: (response) => {
@@ -343,6 +348,5 @@ export const driverPanelRobot = DriverComponent({
         // en caso de fallo dejamos la lista como está
       },
     });
-    this.setLoadingCoinsToOperate(false);
   },
 });

@@ -28,6 +28,20 @@ function getPriceProjectionIcon(diff) {
   return <TrendingFlatIcon fontSize="small" />;
 }
 
+function formatUSD(value) {
+  const { numberFormat } = getNumberFormat();
+  const format = {
+    maximumFractionDigits: Math.abs(value) < 1 ? 8 : 2,
+  };
+  const { texto } = numberFormat(
+    format,
+    value,
+    "es-ES",
+    ""
+  );
+  return texto;
+}
+
 export default class PanelOfProjections extends Component {
   componentDidMount() {
     driverPanelOfProjections.addLinkCoinMetric(this);
@@ -89,13 +103,9 @@ export default class PanelOfProjections extends Component {
             <PriceCard
               title="Proyectado USD"
               value={projectedPrice}
-              value2={currentPrice}
               icon={getPriceProjectionIcon(projectedPrice - currentPrice)}
               color={color}
-              tooltip={`Proyectado USD: ${getNumberFormat().toCoinDifference(
-                projectedPrice,
-                currentPrice
-              )}`}
+              tooltip={`Proyectado USD: ${formatUSD(projectedPrice)}`}
             />
       );
     }
@@ -105,12 +115,8 @@ export default class PanelOfProjections extends Component {
         <PriceCard
           title="Actual USD"
           value={currentPrice}
-          value2={projectedPrice}
           color={color}
-          tooltip={`Actual USD: ${getNumberFormat().toCoinDifference(
-            currentPrice,
-            projectedPrice
-          )}`}
+          tooltip={`Actual USD: ${formatUSD(currentPrice)}`}
         />
       );
     }
@@ -119,7 +125,7 @@ export default class PanelOfProjections extends Component {
 
 class PriceCard extends Component {
   render() {
-    const { title, value, value2, icon, color, tooltip } = this.props;
+    const { title, value, icon, color, tooltip } = this.props;
     return (
       <TooltipGhost title={tooltip}>
         <PaperP pad="small" className="flex col-direction cell" elevation={3}>
@@ -140,7 +146,7 @@ class PriceCard extends Component {
             <small className="nowrap flex align-center">
               {icon && <>{icon}&nbsp;&nbsp;</>}
               {value != null
-                ? getNumberFormat().toCoinDifference(value, value2)
+                ? formatUSD(value)
                 : "---"}
             </small>
           </Typography>

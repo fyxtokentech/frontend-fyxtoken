@@ -271,8 +271,16 @@ export default class ActionButtons extends Component {
                     willEnd() {
                       driverCoinsOperating.setActionInProcess(false);
                     },
-                    successful(json, info) {
+                    async successful(json, info) {
                       driverPanelRobot.pushCoinsOperating(coinObj);
+                      // La fila puede ser nueva en user_operations: se recarga
+                      // para que Auto-op muestre el valor guardado.
+                      driverCoinsOperating.setActionInProcess(true);
+                      try {
+                        await driverPanelRobot.loadUserOperations();
+                      } finally {
+                        driverCoinsOperating.setActionInProcess(false);
+                      }
                       resolve(`Se empieza a operar (${symbol_coin})`);
                     },
                     failure(info, reject) {

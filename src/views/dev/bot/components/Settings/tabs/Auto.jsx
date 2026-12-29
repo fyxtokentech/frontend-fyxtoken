@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Box,
   Typography,
@@ -44,10 +44,14 @@ export function AutomatizacionView() {
   const [config, setConfig] = useState(DEFAULT_CONFIG);
   const [expanded, setExpanded] = useState("intermediate");
   const [loading, setLoading] = useState(true);
+  // Sin una carga correcta no se permite editar: se guardaría sobre datos desconocidos.
+  const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const [coinId, setCoinId] = useState(() => driverPanelRobot.getIdCoin());
   const [coinLabel, setCoinLabel] = useState("");
+  // Últimos valores confirmados por el backend para la moneda actual.
+  const savedConfig = useRef(DEFAULT_CONFIG);
 
   useEffect(() => {
     const syncCoin = () => {
@@ -68,6 +72,9 @@ export function AutomatizacionView() {
     let active = true;
     const requestedCoinId = String(coinId);
     setLoading(true);
+    setLoaded(false);
+    setSaveError(false);
+    savedConfig.current = { ...DEFAULT_CONFIG };
     setConfig(DEFAULT_CONFIG);
     if (!userId || !coinId) {
       setLoading(false);
@@ -79,11 +86,13 @@ export function AutomatizacionView() {
       id_coin: coinId,
       successful: (saved) => {
         if (active && String(saved.id_coin) === requestedCoinId) {
-          setConfig(toConfig(saved));
+          savedConfig.current = toConfig(saved);
+          setConfig(savedConfig.current);
+          setLoaded(true);
         }
       },
       failure: (error) => {
-        if (active && error?.status !== 404 && error?.data?.status !== 404) {
+        if (active) {
           console.error("No se pudo cargar la configuración de automatización", error);
           showError("No se pudo cargar la configuración de automatización");
         }
@@ -95,11 +104,13 @@ export function AutomatizacionView() {
     return () => { active = false; };
   }, [userId, coinId]);
 
-  const persist = useCallback(async (next) => {
+  // Envía únicamente el campo modificado.
+  const persist = useCallback(async (key, value) => {
     if (!userId || !coinId) {
       showError("Selecciona una moneda antes de guardar la automatización");
       return;
     }
+    const saved = savedConfig.current;
     setSaving(true);
     setSaveError(false);
     try {
@@ -107,17 +118,20 @@ export function AutomatizacionView() {
         payload: {
           user_id: userId,
           id_coin: Number(coinId),
-          ...next,
-          target_sale: Number(next.target_sale),
-          target_buy: Number(next.target_buy),
+          [key]: key === "target_sale" || key === "target_buy" ? Number(value) : value,
         },
         successful: () => {},
         failure: (error, reject) => reject(error),
       });
       if (result?.$status === "error") throw new Error(result.message || "Error al guardar");
+      saved[key] = value;
       showSuccess("Automatización guardada");
     } catch (error) {
-      setSaveError(true);
+      // Si la moneda cambió mientras se guardaba, no tocar la pantalla actual.
+      if (savedConfig.current === saved) {
+        setConfig((current) => ({ ...current, [key]: saved[key] }));
+        setSaveError(true);
+      }
       showError("No se pudo guardar la configuración de automatización");
       console.error("No se pudo guardar la configuración de automatización", error);
     } finally {
@@ -126,14 +140,15 @@ export function AutomatizacionView() {
   }, [userId, coinId]);
 
   const updateConfig = (key, value, save = true) => {
-    const next = { ...config, [key]: value };
-    setConfig(next);
-    if (!save) return;
+    setConfig((current) => ({ ...current, [key]: value }));
+    if (!save || value === savedConfig.current[key]) return;
     if (key === "target_sale" || key === "target_buy") {
       if (value === "" || !Number.isFinite(Number(value)) || Number(value) < 0) return;
     }
-    persist(next);
+    persist(key, value);
   };
+
+  const locked = loading || saving || !loaded;
 
   const handleAccordion = (panel) => (_, isExpanded) => setExpanded(isExpanded ? panel : false);
 
@@ -146,7 +161,7 @@ export function AutomatizacionView() {
       <Typography variant="subtitle2" sx={{ mb: 2 }}>Moneda: {coinLabel || `ID ${coinId || "—"}`}</Typography>
       <Box sx={{ opacity: loading ? 0.6 : 1, pointerEvents: loading ? "none" : "auto" }}>
         <FormControlLabel
-          control={<Switch checked={config.auto_op_enabled} onChange={(e) => updateConfig("auto_op_enabled", e.target.checked)} size="small" disabled={loading || saving} />}
+          control={<Switch checked={config.auto_op_enabled} onChange={(e) => updateConfig("auto_op_enabled", e.target.checked)} size="small" disabled={locked} />}
           label={`Auto-Op: ${config.auto_op_enabled ? "Activado" : "Desactivado"}`}
         />
         <Accordion expanded={expanded === "intermediate"} onChange={handleAccordion("intermediate")}>
@@ -154,7 +169,7 @@ export function AutomatizacionView() {
             <Typography>Compras Intermedias ({config.intermediate_buy_percent}%)</Typography>
           </AccordionSummary>
           <AccordionDetails>
-            <Slider value={config.intermediate_buy_percent} onChange={(_, value) => updateConfig("intermediate_buy_percent", value, false)} onChangeCommitted={(_, value) => updateConfig("intermediate_buy_percent", value)} min={0} max={100} step={0.1} valueLabelDisplay="auto" size="small" disabled={loading || saving} />
+            <Slider value={config.intermediate_buy_percent} onChange={(_, value) => updateConfig("intermediate_buy_percent", value, false)} onChangeCommitted={(_, value) => updateConfig("intermediate_buy_percent", value)} min={0} max={100} step={0.1} valueLabelDisplay="auto" size="small" disabled={locked} />
           </AccordionDetails>
         </Accordion>
         <Accordion expanded={expanded === "retro"} onChange={handleAccordion("retro")}>
@@ -162,7 +177,7 @@ export function AutomatizacionView() {
             <Typography>Recompras Automáticas ({config.automatic_rebuy_percent}%)</Typography>
           </AccordionSummary>
           <AccordionDetails>
-            <Slider value={config.automatic_rebuy_percent} onChange={(_, value) => updateConfig("automatic_rebuy_percent", value, false)} onChangeCommitted={(_, value) => updateConfig("automatic_rebuy_percent", value)} min={0} max={100} step={0.1} valueLabelDisplay="auto" size="small" disabled={loading || saving} />
+            <Slider value={config.automatic_rebuy_percent} onChange={(_, value) => updateConfig("automatic_rebuy_percent", value, false)} onChangeCommitted={(_, value) => updateConfig("automatic_rebuy_percent", value)} min={0} max={100} step={0.1} valueLabelDisplay="auto" size="small" disabled={locked} />
           </AccordionDetails>
         </Accordion>
         <Accordion expanded={expanded === "progressive"} onChange={handleAccordion("progressive")}>
@@ -171,22 +186,22 @@ export function AutomatizacionView() {
           </AccordionSummary>
           <AccordionDetails>
             <FormControlLabel
-              control={<Checkbox checked={config.progressive_accumulation_enabled} onChange={(e) => updateConfig("progressive_accumulation_enabled", e.target.checked)} size="small" disabled={loading || saving} />}
+              control={<Checkbox checked={config.progressive_accumulation_enabled} onChange={(e) => updateConfig("progressive_accumulation_enabled", e.target.checked)} size="small" disabled={locked} />}
               label="Acumulación Activa"
             />
-            <Slider value={config.progressive_accumulation_percent} onChange={(_, value) => updateConfig("progressive_accumulation_percent", value, false)} onChangeCommitted={(_, value) => updateConfig("progressive_accumulation_percent", value)} min={0} max={100} step={0.1} valueLabelDisplay="auto" size="small" sx={{ mt: 2 }} disabled={loading || saving} />
+            <Slider value={config.progressive_accumulation_percent} onChange={(_, value) => updateConfig("progressive_accumulation_percent", value, false)} onChangeCommitted={(_, value) => updateConfig("progressive_accumulation_percent", value)} min={0} max={100} step={0.1} valueLabelDisplay="auto" size="small" sx={{ mt: 2 }} disabled={locked} />
           </AccordionDetails>
         </Accordion>
         <Grid container spacing={2} sx={{ mt: 2 }}>
           <Grid item xs={6}>
-            <TextField fullWidth type="number" size="small" label="Meta de Venta" value={config.target_sale} onChange={(e) => updateConfig("target_sale", e.target.value, false)} onBlur={() => updateConfig("target_sale", config.target_sale)} onKeyDown={(e) => e.key === "Enter" && updateConfig("target_sale", config.target_sale)} inputProps={{ min: 0, step: "any" }} disabled={loading || saving} helperText="Ganancia objetivo." />
+            <TextField fullWidth type="number" size="small" label="Meta de Venta" value={config.target_sale} onChange={(e) => updateConfig("target_sale", e.target.value, false)} onBlur={() => updateConfig("target_sale", config.target_sale)} onKeyDown={(e) => e.key === "Enter" && updateConfig("target_sale", config.target_sale)} inputProps={{ min: 0, step: "any" }} disabled={locked} helperText="Ganancia objetivo." />
           </Grid>
           <Grid item xs={6}>
-            <TextField fullWidth type="number" size="small" label="Meta de Compra" value={config.target_buy} onChange={(e) => updateConfig("target_buy", e.target.value, false)} onBlur={() => updateConfig("target_buy", config.target_buy)} onKeyDown={(e) => e.key === "Enter" && updateConfig("target_buy", config.target_buy)} inputProps={{ min: 0, step: "any" }} InputProps={{ endAdornment: <InputAdornment position="end">USDT</InputAdornment> }} disabled={loading || saving} helperText="Precio de reentrada." />
+            <TextField fullWidth type="number" size="small" label="Meta de Compra" value={config.target_buy} onChange={(e) => updateConfig("target_buy", e.target.value, false)} onBlur={() => updateConfig("target_buy", config.target_buy)} onKeyDown={(e) => e.key === "Enter" && updateConfig("target_buy", config.target_buy)} inputProps={{ min: 0, step: "any" }} InputProps={{ endAdornment: <InputAdornment position="end">USDT</InputAdornment> }} disabled={locked} helperText="Precio de reentrada." />
           </Grid>
         </Grid>
-        <Typography variant="caption" color={saveError ? "error" : "text.secondary"} aria-live="polite">
-          {saving ? "Guardando cambios…" : saveError ? "No se guardaron los cambios." : "Los cambios se guardan automáticamente."}
+        <Typography variant="caption" color={saveError || (!loading && !loaded) ? "error" : "text.secondary"} aria-live="polite">
+          {loading ? "Cargando configuración…" : !loaded ? "No se pudo cargar la configuración. Cierra y vuelve a abrir esta sección para reintentar." : saving ? "Guardando cambios…" : saveError ? "No se guardaron los cambios." : "Los cambios se guardan automáticamente."}
         </Typography>
       </Box>
     </Box>
