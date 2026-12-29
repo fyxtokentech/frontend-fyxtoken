@@ -35,6 +35,18 @@ if %errorlevel% neq 0 (
 
 echo.
 echo ============================================================
+echo 4. Subiendo la imagen a Docker Hub (Push)...
+echo ============================================================
+docker push anloder4/robot-frontend-prov:latest
+
+if %errorlevel% neq 0 (
+    echo.
+    echo [ERROR] Fallo el docker push. Asegurate de haber iniciado sesion en tu terminal con 'docker login'.
+    goto fin
+)
+
+echo.
+echo ============================================================
 echo ¡Todo el proceso se ha completado con exito!
 echo ============================================================
 
